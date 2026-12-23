@@ -5,6 +5,7 @@ import com.google.common.hash.Hashing;
 import com.netflix.spinnaker.kork.core.RetrySupport;
 import com.netflix.spinnaker.kork.exceptions.IntegrationException;
 import com.netflix.spinnaker.kork.retrofit.Retrofit2SyncCall;
+import com.netflix.spinnaker.kork.retrofit.exceptions.SpinnakerNetworkException;
 import com.netflix.spinnaker.orca.ExecutionContext;
 import com.netflix.spinnaker.orca.clouddriver.model.OperationContext;
 import com.netflix.spinnaker.orca.clouddriver.model.SubmitOperationResult;
@@ -72,6 +73,14 @@ public class KatoService {
                 cloudProvider, operation.getOperationType(), requestId(operation), operation))) {
 
       taskId = objectMapper.readValue(responseBody.byteStream(), TaskId.class);
+    } catch (SpinnakerNetworkException e) {
+      // Let a network failure reach the retry handling of the task. Retrying does not submit the
+      // operation twice, because the request id is derived from the operation.
+      log.warn(
+          "Network exception during submitOperation (requestId={}), will propagate for retry",
+          requestId(operation),
+          e);
+      throw e;
     } catch (Exception e) {
       throw new IntegrationException("Unable to read response from submitted operation.", e);
     }
